@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Request a Song</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #121212; color: #fff; padding: 20px; max-width: 500px; margin: auto; }
+    h2 { text-align: center; color: #1DB954; }
+    input { width: 100%; padding: 14px; border-radius: 8px; border: none; font-size: 16px; box-sizing: border-box; margin-bottom: 16px; }
+    .track { display: flex; align-items: center; justify-content: space-between; background: #1e1e1e; padding: 10px; border-radius: 8px; margin-bottom: 10px; }
+    .info { display: flex; align-items: center; gap: 10px; overflow: hidden; }
+    img { width: 48px; height: 48px; border-radius: 4px; }
+    .title { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 210px; }
+    .artist { font-size: 13px; color: #b3b3b3; }
+    button { background: #1DB954; color: #000; border: none; padding: 8px 14px; border-radius: 20px; font-weight: bold; cursor: pointer; }
+    button:disabled { background: #555; color: #aaa; }
+    #status { text-align: center; margin-bottom: 12px; color: #1DB954; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h2>Queue a Song</h2>
+  <div id="status"></div>
+  <input type="text" id="search" placeholder="Search for a song or artist..." />
+  <div id="results"></div>
+
+  <script>
+    let timeout;
+    const searchInput = document.getElementById('search');
+    const resultsDiv = document.getElementById('results');
+    const statusDiv = document.getElementById('status');
+
+    searchInput.addEventListener('input', () => {
+      clearTimeout(timeout);
+      timeout = setTimeout(async () => {
+        const q = searchInput.value.trim();
+        if (!q) { resultsDiv.innerHTML = ''; return; }
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+        const tracks = await res.json();
+        resultsDiv.innerHTML = tracks.map(t => `
+          <div class="track">
+            <div class="info">
+              <img src="${t.album.images[2]?.url || ''}" />
+              <div>
+                <div class="title">${t.name}</div>
+                <div class="artist">${t.artists.map(a => a.name).join(', ')}</div>
+              </div>
+            </div>
+            <button onclick="queueTrack('${t.uri}', '${t.name.replace(/'/g, "\\'")}', this)">+ Queue</button>
+          </div>
+        `).join('');
+      }, 400);
+    });
+
+    async function queueTrack(uri, name, btn) {
+      btn.disabled = true;
+      btn.textContent = 'Adding...';
+      const res = await fetch('/api/queue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uri })
+      });
+      const data = await res.json();
+      if (data.success) {
+        statusDiv.textContent = `Added "${name}" to queue!`;
+        btn.textContent = 'Queued';
+      } else {
+        statusDiv.textContent = data.error || 'Failed to add song.';
+        btn.disabled = false;
+        btn.textContent = '+ Queue';
+      }
+    }
+  </script>
+</body>
+</html>
