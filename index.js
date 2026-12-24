@@ -12,7 +12,7 @@ const REDIRECT_URI = process.env.REDIRECT_URI;
 const REFRESH_TOKEN = process.env.SPOTIFY_REFRESH_TOKEN;
 
 const AUTH_BASE = 'https://accounts.' + 'spotify.com';
-const API_BASE = 'https://api.' + 'spotify.com';
+const API_BASE = 'https://api.' + 'spotify.com' + '/v1';
 
 async function getAccessToken() {
   const auth = Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString('base64');
