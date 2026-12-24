@@ -56,6 +56,7 @@ app.get('/callback', async (req, res) => {
   res.send(`<h3>Copy this Refresh Token and add it to Vercel as SPOTIFY_REFRESH_TOKEN:</h3><textarea rows="5" cols="60">${data.refresh_token}</textarea>`);
 });
 
+// Search Spotify tracks
 app.get('/api/search', async (req, res) => {
   if (!REFRESH_TOKEN) return res.status(500).json({ error: 'Host not connected yet.' });
   const query = req.query.q;
@@ -69,6 +70,7 @@ app.get('/api/search', async (req, res) => {
   res.json(data.tracks ? data.tracks.items : []);
 });
 
+// Add track to end of queue
 app.post('/api/queue', async (req, res) => {
   if (!REFRESH_TOKEN) return res.status(500).json({ error: 'Host not connected yet.' });
   const { uri } = req.body;
@@ -84,6 +86,29 @@ app.post('/api/queue', async (req, res) => {
     res.json({ success: true });
   } else {
     res.status(400).json({ error: 'Make sure Spotify is actively playing a song on your PC.' });
+  }
+});
+
+// Immediately play track now
+app.post('/api/play', async (req, res) => {
+  if (!REFRESH_TOKEN) return res.status(500).json({ error: 'Host not connected yet.' });
+  const { uri } = req.body;
+  if (!uri) return res.status(400).json({ error: 'Missing track URI' });
+
+  const token = await getAccessToken();
+  const response = await fetch(`${API_BASE}/me/player/play`, {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ uris: [uri] }),
+  });
+
+  if (response.status === 204) {
+    res.json({ success: true });
+  } else {
+    res.status(400).json({ error: 'Make sure Spotify is open on your PC.' });
   }
 });
 
