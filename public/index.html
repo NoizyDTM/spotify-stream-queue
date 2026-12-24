@@ -10,12 +10,12 @@
     input { width: 100%; padding: 14px; border-radius: 8px; border: none; font-size: 16px; box-sizing: border-box; margin-bottom: 16px; }
     .track { display: flex; align-items: center; justify-content: space-between; background: #1e1e1e; padding: 10px; border-radius: 8px; margin-bottom: 10px; }
     .info { display: flex; align-items: center; gap: 10px; overflow: hidden; }
-    img { width: 48px; height: 48px; border-radius: 4px; }
+    img { width: 48px; height: 48px; border-radius: 4px; object-fit: cover; }
     .title { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 210px; }
-    .artist { font-size: 13px; color: #b3b3b3; }
-    button { background: #1DB954; color: #000; border: none; padding: 8px 14px; border-radius: 20px; font-weight: bold; cursor: pointer; }
+    .artist { font-size: 13px; color: #b3b3b3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 210px; }
+    button { background: #1DB954; color: #000; border: none; padding: 8px 14px; border-radius: 20px; font-weight: bold; cursor: pointer; flex-shrink: 0; }
     button:disabled { background: #555; color: #aaa; }
-    #status { text-align: center; margin-bottom: 12px; color: #1DB954; font-weight: bold; }
+    #status { text-align: center; margin-bottom: 12px; color: #1DB954; font-weight: bold; min-height: 20px; }
   </style>
 </head>
 <body>
@@ -35,37 +35,71 @@
       timeout = setTimeout(async () => {
         const q = searchInput.value.trim();
         if (!q) { resultsDiv.innerHTML = ''; return; }
-        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
-        const tracks = await res.json();
-        resultsDiv.innerHTML = tracks.map(t => `
-          <div class="track">
-            <div class="info">
-              <img src="${t.album.images[2]?.url || ''}" />
-              <div>
-                <div class="title">${t.name}</div>
-                <div class="artist">${t.artists.map(a => a.name).join(', ')}</div>
+        statusDiv.textContent = 'Searching...';
+        try {
+          const res = await fetch('/api/search?q=' + encodeURIComponent(q));
+          const tracks = await res.json();
+          statusDiv.textContent = '';
+          resultsDiv.innerHTML = '';
+
+          if (!Array.isArray(tracks) || tracks.length === 0) {
+            statusDiv.textContent = 'No songs found.';
+            return;
+          }
+
+          tracks.forEach(t => {
+            const row = document.createElement('div');
+            row.className = 'track';
+
+            const imgUrl = (t.album && t.album.images && t.album.images.length > 0)
+              ? t.album.images[t.album.images.length - 1].url
+              : '';
+
+            row.innerHTML = `
+              <div class="info">
+                <img src="${imgUrl}" alt="" />
+                <div>
+                  <div class="title"></div>
+                  <div class="artist"></div>
+                </div>
               </div>
-            </div>
-            <button onclick="queueTrack('${t.uri}', '${t.name.replace(/'/g, "\\'")}', this)">+ Queue</button>
-          </div>
-        `).join('');
+              <button>+ Queue</button>
+            `;
+
+            row.querySelector('.title').textContent = t.name;
+            row.querySelector('.artist').textContent = t.artists.map(a => a.name).join(', ');
+
+            const btn = row.querySelector('button');
+            btn.addEventListener('click', () => queueTrack(t.uri, t.name, btn));
+
+            resultsDiv.appendChild(row);
+          });
+        } catch (err) {
+          statusDiv.textContent = 'Error searching songs.';
+        }
       }, 400);
     });
 
     async function queueTrack(uri, name, btn) {
       btn.disabled = true;
       btn.textContent = 'Adding...';
-      const res = await fetch('/api/queue', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ uri })
-      });
-      const data = await res.json();
-      if (data.success) {
-        statusDiv.textContent = `Added "${name}" to queue!`;
-        btn.textContent = 'Queued';
-      } else {
-        statusDiv.textContent = data.error || 'Failed to add song.';
+      try {
+        const res = await fetch('/api/queue', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uri })
+        });
+        const data = await res.json();
+        if (data.success) {
+          statusDiv.textContent = `Added "${name}" to queue!`;
+          btn.textContent = 'Queued';
+        } else {
+          statusDiv.textContent = data.error || 'Failed to add song.';
+          btn.disabled = false;
+          btn.textContent = '+ Queue';
+        }
+      } catch (err) {
+        statusDiv.textContent = 'Network error adding song.';
         btn.disabled = false;
         btn.textContent = '+ Queue';
       }
