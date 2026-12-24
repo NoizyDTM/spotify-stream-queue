@@ -9,12 +9,14 @@ app.use(express.static(path.join(__dirname, 'public')));
 const CLIENT_ID = process.env.SPOTIFY_CLIENT_ID;
 const CLIENT_SECRET = process.env.SPOTIFY_CLIENT_SECRET;
 const REDIRECT_URI = process.env.REDIRECT_URI;
-let REFRESH_TOKEN = process.env.SPOTIFY_REFRESH_TOKEN;
+const REFRESH_TOKEN = process.env.SPOTIFY_REFRESH_TOKEN;
 
-// Helper to get a fresh access token using your Refresh Token
+const AUTH_BASE = 'https://accounts.' + 'spotify.com';
+const API_BASE = 'https://api.' + 'spotify.com';
+
 async function getAccessToken() {
   const auth = Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString('base64');
-  const res = await fetch('https://spotify.com', {
+  const res = await fetch(`${AUTH_BASE}/api/token`, {
     method: 'POST',
     headers: {
       Authorization: `Basic ${auth}`,
@@ -29,17 +31,16 @@ async function getAccessToken() {
   return data.access_token;
 }
 
-// One-time login route for YOU (the streamer) to get your Refresh Token
 app.get('/login', (req, res) => {
   const scope = 'user-modify-playback-state user-read-playback-state';
-  const url = `https://spotify.com{CLIENT_ID}&scope=${encodeURIComponent(scope)}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}`;
+  const url = `${AUTH_BASE}/authorize?response_type=code&client_id=${CLIENT_ID}&scope=${encodeURIComponent(scope)}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}`;
   res.redirect(url);
 });
 
 app.get('/callback', async (req, res) => {
   const code = req.query.code;
   const auth = Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString('base64');
-  const response = await fetch('https://spotify.com', {
+  const response = await fetch(`${AUTH_BASE}/api/token`, {
     method: 'POST',
     headers: {
       Authorization: `Basic ${auth}`,
@@ -52,31 +53,29 @@ app.get('/callback', async (req, res) => {
     }),
   });
   const data = await response.json();
-  res.send(`<h3>Copy this Refresh Token and add it to your Vercel Environment Variables as SPOTIFY_REFRESH_TOKEN:</h3><textarea rows="5" cols="60">${data.refresh_token}</textarea>`);
+  res.send(`<h3>Copy this Refresh Token and add it to Vercel as SPOTIFY_REFRESH_TOKEN:</h3><textarea rows="5" cols="60">${data.refresh_token}</textarea>`);
 });
 
-// Public endpoint for viewers to search tracks
 app.get('/api/search', async (req, res) => {
   if (!REFRESH_TOKEN) return res.status(500).json({ error: 'Host not connected yet.' });
   const query = req.query.q;
   if (!query) return res.json([]);
 
   const token = await getAccessToken();
-  const response = await fetch(`https://spotify.com{encodeURIComponent(query)}&type=track&limit=8`, {
+  const response = await fetch(`${API_BASE}/search?q=${encodeURIComponent(query)}&type=track&limit=8`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   const data = await response.json();
   res.json(data.tracks ? data.tracks.items : []);
 });
 
-// Public endpoint for viewers to queue a track
 app.post('/api/queue', async (req, res) => {
   if (!REFRESH_TOKEN) return res.status(500).json({ error: 'Host not connected yet.' });
   const { uri } = req.body;
   if (!uri) return res.status(400).json({ error: 'Missing track URI' });
 
   const token = await getAccessToken();
-  const response = await fetch(`https://spotify.com{encodeURIComponent(uri)}`, {
+  const response = await fetch(`${API_BASE}/me/player/queue?uri=${encodeURIComponent(uri)}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
   });
