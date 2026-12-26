@@ -10,9 +10,13 @@ const CLIENT_ID = process.env.SPOTIFY_CLIENT_ID;
 const CLIENT_SECRET = process.env.SPOTIFY_CLIENT_SECRET;
 const REDIRECT_URI = process.env.REDIRECT_URI;
 const REFRESH_TOKEN = process.env.SPOTIFY_REFRESH_TOKEN;
+const ADMIN_SECRET = process.env.ADMIN_SECRET;
 
 const AUTH_BASE = 'https://accounts.' + 'spotify.com';
 const API_BASE = 'https://api.' + 'spotify.com' + '/v1';
+
+// Tracks whether requests are enabled in memory
+let requestsEnabled = process.env.REQUESTS_ENABLED !== 'false';
 
 async function getAccessToken() {
   const auth = Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString('base64');
@@ -56,8 +60,26 @@ app.get('/callback', async (req, res) => {
   res.send(`<h3>Copy this Refresh Token and add it to Vercel as SPOTIFY_REFRESH_TOKEN:</h3><textarea rows="5" cols="60">${data.refresh_token}</textarea>`);
 });
 
+// Stream Deck Toggle Endpoint (ON / OFF / TOGGLE)
+app.get('/api/toggle', (req, res) => {
+  if (!ADMIN_SECRET || req.query.key !== ADMIN_SECRET) {
+    return res.status(401).json({ error: 'Invalid admin key' });
+  }
+  if (req.query.state === 'on') requestsEnabled = true;
+  else if (req.query.state === 'off') requestsEnabled = false;
+  else requestsEnabled = !requestsEnabled;
+
+  res.json({ enabled: requestsEnabled });
+});
+
+// Public status check for the webpage
+app.get('/api/status', (req, res) => {
+  res.json({ enabled: requestsEnabled });
+});
+
 // Search Spotify tracks
 app.get('/api/search', async (req, res) => {
+  if (!requestsEnabled) return res.status(403).json({ error: 'Song requests are currently paused.' });
   if (!REFRESH_TOKEN) return res.status(500).json({ error: 'Host not connected yet.' });
   const query = req.query.q;
   if (!query) return res.json([]);
@@ -72,6 +94,7 @@ app.get('/api/search', async (req, res) => {
 
 // Add track to end of queue
 app.post('/api/queue', async (req, res) => {
+  if (!requestsEnabled) return res.status(403).json({ error: 'Song requests are currently paused.' });
   if (!REFRESH_TOKEN) return res.status(500).json({ error: 'Host not connected yet.' });
   const { uri } = req.body;
   if (!uri) return res.status(400).json({ error: 'Missing track URI' });
@@ -91,6 +114,7 @@ app.post('/api/queue', async (req, res) => {
 
 // Immediately play track now
 app.post('/api/play', async (req, res) => {
+  if (!requestsEnabled) return res.status(403).json({ error: 'Song requests are currently paused.' });
   if (!REFRESH_TOKEN) return res.status(500).json({ error: 'Host not connected yet.' });
   const { uri } = req.body;
   if (!uri) return res.status(400).json({ error: 'Missing track URI' });
