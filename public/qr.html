@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>OBS QR Overlay</title>
+  <script>
+    document.write('<scr' + 'ipt src="https://cdnjs.' + 'cloudflare.com' + '/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></scr' + 'ipt>');
+  </script>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      overflow: hidden;
+    }
+    #qr-card {
+      display: none;
+      background: #ffffff;
+      padding: 16px;
+      border-radius: 16px;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+      text-align: center;
+      font-family: system-ui, sans-serif;
+    }
+    #label {
+      margin-top: 10px;
+      font-weight: 800;
+      font-size: 16px;
+      color: #121212;
+      letter-spacing: 0.5px;
+    }
+  </style>
+</head>
+<body>
+  <div id="qr-card">
+    <div id="qrcode"></div>
+    <div id="label">SCAN TO QUEUE</div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const adminKey = params.get('key') || '';
+    const card = document.getElementById('qr-card');
+    const qrContainer = document.getElementById('qrcode');
+    let currentCode = null;
+
+    async function refreshQR() {
+      try {
+        const res = await fetch('/api/admin-code?key=' + encodeURIComponent(adminKey));
+        if (!res.ok) return;
+        const data = await res.json();
+
+        if (!data.code) {
+          currentCode = null;
+          card.style.display = 'none';
+          return;
+        }
+
+        if (data.code !== currentCode) {
+          currentCode = data.code;
+          qrContainer.innerHTML = '';
+          const targetUrl = window.location.origin + '/?code=' + encodeURIComponent(currentCode);
+          new QRCode(qrContainer, {
+            text: targetUrl,
+            width: 220,
+            height: 220,
+            colorDark: '#000000',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.M
+          });
+          card.style.display = 'block';
+        }
+      } catch (e) {}
+    }
+
+    refreshQR();
+    setInterval(refreshQR, 3000);
+  </script>
+</body>
+</html>
